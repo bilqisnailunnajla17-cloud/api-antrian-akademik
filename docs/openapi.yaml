@@ -253,6 +253,8 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Counter'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /display/tickets:
     get:
@@ -276,6 +278,8 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/DisplayTicket'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /tickets:
     get:
@@ -496,7 +500,7 @@ components:
             - Bearer
         access_token:
           type: string
-          example: 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ
+          example: '1|aBcDeFgHiJkLmNoPqRsTuVwXyZ'
         expires_at:
           type:
             - string
