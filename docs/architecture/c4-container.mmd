@@ -1,0 +1,26 @@
+%% C4 Level 2 — Container Diagram (Modular Monolith)
+%% Sistem Informasi Antrian Pelayanan Akademik — Universitas Harkat Negeri (2026-12-28)
+flowchart TB
+    CLIENT["Web Portal / Dashboard Blade / Mobile / Postman<br/>[Container: Browser / API Client]"]
+
+    subgraph SYSTEM["Sistem Antrian Pelayanan Akademik [Software System]"]
+        API["api-antrian-akademik<br/>[Container: PHP 8.3, Laravel 13, Sanctum — Modular Monolith]<br/>REST API v1 (/api/v1/*) + RBAC + Rate Limiting + CORS"]
+        DB[("Database Relasional<br/>[Container: MySQL / SQLite]<br/>users, personal_access_tokens, services,<br/>counters, tickets, ticket_logs, students")]
+        CACHE[("Cache & Rate Limiter Store<br/>[Container: Database / Redis Cache]<br/>Cache hari libur, profil mahasiswa, hitungan throttle")]
+        WORKER["Queue Worker (Rencana Minggu 12)<br/>[Container: php artisan queue:work]<br/>Pemrosesan asinkron event notifikasi"]
+    end
+
+    SIAKAD["API SIAKAD Mahasiswa<br/>[External System]"]
+    HOLIDAY["Nager.Date Holiday API<br/>[External System]"]
+
+    CLIENT -- "HTTPS/JSON · Bearer Token / Stateful Session" --> API
+    API -- "SQL (Eloquent + DB::transaction lockForUpdate)" --> DB
+    API -- "Cache::remember / RateLimiter" --> CACHE
+    API -. "Event TicketCalled (in-process -> queue)" .-> WORKER
+    API -- "HTTPS (MahasiswaApiService)" --> SIAKAD
+    API -- "HTTPS (HolidayClient)" --> HOLIDAY
+
+    subgraph LEGEND["Legenda"]
+        L1["Garis solid = komunikasi sinkron (HTTP/SQL)"]
+        L2["Garis putus-putus = komunikasi event / asinkron"]
+    end

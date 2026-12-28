@@ -1,0 +1,26 @@
+%% C4 Level 3 — Component / Module Diagram (app/Modules/*)
+%% Sistem Informasi Antrian Pelayanan Akademik — Universitas Harkat Negeri (2026-12-28)
+flowchart LR
+    subgraph APP["api-antrian-akademik [Container: Laravel 13 Modular Monolith]"]
+        ID["Identity & Auth<br/>[Component]<br/>AuthController · User · Sanctum<br/>abilities peran & Gate/Policy"]
+        SC["ServiceCatalog<br/>[Module: app/Modules/ServiceCatalog]<br/>Contracts: ServiceCatalogContract<br/>Data: ServiceSummary, CounterSummary<br/>Services: EloquentServiceCatalog"]
+        QU["Queue<br/>[Module: app/Modules/Queue]<br/>Services: QueueEligibilityChecker<br/>TicketQueueService · TicketPolicy<br/>Events: TicketCalled"]
+        NT["Notification<br/>[Module: app/Modules/Notification]<br/>Listeners: RecordTicketCalledNotification<br/>(tanpa API publik; hanya mendengar event)"]
+        EXT["External Adapters<br/>[Component: app/Services]<br/>HolidayClient · MahasiswaApiService"]
+    end
+
+    HOLIDAY[("Nager.Date API<br/>[External]")]
+    SIAKAD[("API SIAKAD<br/>[External]")]
+
+    ID -- "User & Token Abilities" --> QU
+    QU -- "ServiceCatalogContract + DTO" --> SC
+    QU -- "HolidayClient::isPublicHoliday()" --> EXT
+    QU -. "event TicketCalled (primitif)" .-> NT
+    EXT -- "HTTPS + retry + cache" --> HOLIDAY
+    EXT -- "HTTPS + retry + fallback DB" --> SIAKAD
+
+    subgraph LEGEND["Legenda & Aturan Batas (Ditegakkan ModuleBoundaryTest)"]
+        R1["Garis solid = panggilan sinkron via Contract/DTO"]
+        R2["Garis putus-putus = event satu arah tanpa ketergantungan balik"]
+        R3["Modul lain hanya boleh use: Contracts, Data, Events"]
+    end

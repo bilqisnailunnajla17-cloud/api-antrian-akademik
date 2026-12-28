@@ -6,6 +6,8 @@ use App\Models\Counter;
 use App\Models\Service;
 use App\Models\Ticket;
 use App\Models\TicketLog;
+use App\Modules\Queue\Events\TicketCalled;
+use App\Modules\Queue\Services\QueueEligibilityChecker;
 use App\Services\External\HolidayClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -13,7 +15,10 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class TicketQueueService
 {
-    public function __construct(private HolidayClient $holidayClient) {}
+    public function __construct(
+        private HolidayClient $holidayClient,
+        private QueueEligibilityChecker $eligibility,
+    ) {}
 
     /**
      * Menerbitkan nomor tiket antrean secara atomik dengan pessimistic row lock.
@@ -28,8 +33,11 @@ class TicketQueueService
             ]);
         }
 
-        return DB::transaction(function () use ($serviceId, $studentNim): Ticket {
-            $service = Service::query()->whereKey($serviceId)->lockForUpdate()->first();
+        $serviceSummary = $this->eligibility->ensureServiceAvailable($serviceId);
+
+        return DB::transaction(function () use ($serviceSummary, $studentNim): Ticket {
+            // Kunci baris layanan untuk menjamin urutan nomor tiket bebas race condition
+            $service = Service::query()->whereKey($serviceSummary->id)->lockForUpdate()->first();
 
             if (! $service || ! $service->is_active) {
                 throw ValidationException::withMessages([
@@ -77,12 +85,15 @@ class TicketQueueService
     }
 
     /**
-     * Mengunci loket dan mengklaim satu tiket menunggu berikutnya secara FIFO + pessimistic lock.
+     * Mengunci loket dan mengklaim satu tiket menunggu berikutnya secara FIFO + pessimistic lock,
+     * lalu memancarkan event domain TicketCalled untuk modul Notification.
      */
     public function callNext(int $counterId, string $officerName): Ticket
     {
-        return DB::transaction(function () use ($counterId, $officerName): Ticket {
-            $counter = Counter::query()->whereKey($counterId)->lockForUpdate()->first();
+        $counterSummary = $this->eligibility->ensureCounterOpen($counterId);
+
+        $ticket = DB::transaction(function () use ($counterSummary, $officerName): Ticket {
+            $counter = Counter::query()->whereKey($counterSummary->id)->lockForUpdate()->first();
 
             if (! $counter || ! in_array($counter->status, ['active', 'open'], true)) {
                 throw ValidationException::withMessages([
@@ -115,5 +126,15 @@ class TicketQueueService
 
             return $ticket->load(['service', 'counter']);
         }, 5);
+
+        TicketCalled::dispatch(
+            $ticket->id,
+            $ticket->ticket_number,
+            $ticket->student_nim,
+            (int) $ticket->counter_id,
+            $officerName,
+        );
+
+        return $ticket;
     }
 }

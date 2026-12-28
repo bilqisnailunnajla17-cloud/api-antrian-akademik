@@ -1,0 +1,40 @@
+%% Rancangan Alternatif Microservices (TIDAK DIIMPLEMENTASIKAN — Bahan Analisis ADR-001)
+%% Sistem Informasi Antrian Pelayanan Akademik — Universitas Harkat Negeri (2026-12-28)
+flowchart TB
+    CLIENT["Web / Mobile Client<br/>[Container]"]
+    GW["API Gateway<br/>[Container: Kong / NGINX / Traefik]<br/>Routing · Auth JWT · Rate Limit · CORS"]
+    SD["Service Discovery<br/>[Container: Consul / Kubernetes DNS]"]
+    BROKER["Message Broker<br/>[Container: RabbitMQ / Redis Streams]<br/>Topik: queue.ticket.called"]
+
+    subgraph SERVICES["Kumpulan Microservices (4 Unit Deploy Terpisah)"]
+        S_ID["Identity Service<br/>[Container]"]
+        S_SC["ServiceCatalog Service<br/>[Container]"]
+        S_QU["Queue Service<br/>[Container]"]
+        S_NT["Notification Service<br/>[Container]"]
+    end
+
+    DB_ID[("DB Identity")]
+    DB_SC[("DB ServiceCatalog")]
+    DB_QU[("DB Queue")]
+    DB_NT[("DB Notification")]
+
+    CLIENT -- "HTTPS/JSON" --> GW
+    GW -- "REST/HTTP" --> S_ID
+    GW -- "REST/HTTP" --> S_SC
+    GW -- "REST/HTTP" --> S_QU
+    GW -. "Lookup host:port" .-> SD
+
+    S_QU -- "HTTP sinkron + timeout/retry/circuit breaker" --> S_SC
+    S_QU -. "Publish event TicketCalled" .-> BROKER
+    BROKER -. "Consume event" .-> S_NT
+
+    S_ID --> DB_ID
+    S_SC --> DB_SC
+    S_QU --> DB_QU
+    S_NT --> DB_NT
+
+    subgraph COSTS["Biaya Tambahan Jika Dipecah"]
+        C1["4 pipeline CI/CD + orkestrasi container (Docker/Kubernetes)"]
+        C2["4 database terpisah (tanpa JOIN/FK lintas service; transaksi pakai Saga)"]
+        C3["Latensi jaringan antar-service, Pact contract testing, distributed tracing (OpenTelemetry)"]
+    end
