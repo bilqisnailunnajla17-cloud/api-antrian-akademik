@@ -283,7 +283,7 @@ paths:
 
   /tickets:
     get:
-      summary: Monitoring antrean aktif hari ini (mahasiswa: miliknya; petugas/admin: semua)
+      summary: "Monitoring antrean aktif hari ini (mahasiswa: miliknya; petugas/admin: semua)"
       operationId: getActiveTickets
       tags:
         - Transaksi Antrean
