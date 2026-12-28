@@ -59,13 +59,18 @@ jobs:
           php artisan migrate:fresh --seed --force
       - name: Jalankan API Laravel dan Stoplight Prism proxy validasi kontrak
         run: |
-          php artisan serve --port=8000 > serve.log 2>&1 &
-          npx --yes @stoplight/prism-cli@5 proxy docs/openapi.yaml \
-            http://127.0.0.1:8000/api/v1 --errors -p 4010 > prism.log 2>&1 &
+          php artisan serve --host=127.0.0.1 --port=8000 > serve.log 2>&1 &
           for i in $(seq 1 30); do
-            curl -s http://127.0.0.1:4010/services > /dev/null && break
+            curl -sf http://127.0.0.1:8000/up > /dev/null && break
+            sleep 1
+          done
+          npx --yes @stoplight/prism-cli@5 proxy docs/openapi.yaml \
+            http://127.0.0.1:8000/api/v1 --errors -h 127.0.0.1 -p 4010 > prism.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4010/services > /dev/null && break
             sleep 2
           done
+          curl -sf http://127.0.0.1:4010/services > /dev/null || (cat serve.log; cat prism.log; exit 1)
       - name: Newman - alur bisnis lewat Prism proxy kontrak
         run: >
           npx --yes newman@6 run postman/academic-queue.postman_collection.json

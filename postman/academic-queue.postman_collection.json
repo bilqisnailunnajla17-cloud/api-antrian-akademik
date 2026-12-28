@@ -94,7 +94,7 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"device_name\": \"newman-suite\"\n}"
             },
-            "url": { "raw": "{{base_url}}/auth/login" }
+            "url": "{{base_url}}/auth/login"
           }
         },
         {
@@ -124,7 +124,7 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"salah-sekali\",\n  \"device_name\": \"newman-suite\"\n}"
             },
-            "url": { "raw": "{{base_url}}/auth/login" }
+            "url": "{{base_url}}/auth/login"
           }
         },
         {
@@ -148,7 +148,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/me" }
+            "url": "{{base_url}}/me"
           }
         },
         {
@@ -174,7 +174,7 @@
             "auth": { "type": "noauth" },
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/services?page=1&per_page=10" }
+            "url": "{{base_url}}/services?page=1&per_page=10"
           }
         }
       ]
@@ -204,7 +204,7 @@
             "auth": { "type": "noauth" },
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/counters" }
+            "url": "{{base_url}}/counters"
           }
         },
         {
@@ -228,7 +228,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/mahasiswa/{{student_nim}}" }
+            "url": "{{base_url}}/mahasiswa/{{student_nim}}"
           }
         },
         {
@@ -280,7 +280,7 @@
               "mode": "raw",
               "raw": "{\n  \"service_id\": {{service_id}}\n}"
             },
-            "url": { "raw": "{{base_url}}/tickets" }
+            "url": "{{base_url}}/tickets"
           }
         },
         {
@@ -302,7 +302,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/tickets/{{ticket_id}}" }
+            "url": "{{base_url}}/tickets/{{ticket_id}}"
           }
         },
         {
@@ -327,7 +327,7 @@
             "auth": { "type": "noauth" },
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/display/tickets" }
+            "url": "{{base_url}}/display/tickets"
           }
         },
         {
@@ -357,7 +357,7 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{officer_email}}\",\n  \"password\": \"{{password}}\",\n  \"device_name\": \"newman-officer\"\n}"
             },
-            "url": { "raw": "{{base_url}}/auth/login" }
+            "url": "{{base_url}}/auth/login"
           }
         },
         {
@@ -390,7 +390,7 @@
               "mode": "raw",
               "raw": "{\n  \"counter_id\": {{counter_id}}\n}"
             },
-            "url": { "raw": "{{base_url}}/tickets/call-next" }
+            "url": "{{base_url}}/tickets/call-next"
           }
         },
         {
@@ -423,7 +423,7 @@
               "mode": "raw",
               "raw": "{\n  \"counter_id\": {{counter_id}}\n}"
             },
-            "url": { "raw": "{{base_url}}/tickets/call-next" }
+            "url": "{{base_url}}/tickets/call-next"
           }
         }
       ]
@@ -476,7 +476,7 @@
               "mode": "raw",
               "raw": "{{payload}}"
             },
-            "url": { "raw": "{{base_url}}/tickets" }
+            "url": "{{base_url}}/tickets"
           }
         }
       ]
@@ -502,7 +502,7 @@
             "auth": { "type": "noauth" },
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/me" }
+            "url": "{{base_url}}/me"
           }
         },
         {
@@ -530,7 +530,7 @@
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\"service_id\": 1}" },
-            "url": { "raw": "{{base_url}}/tickets" }
+            "url": "{{base_url}}/tickets"
           }
         },
         {
@@ -554,7 +554,7 @@
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\"counter_id\": 1}" },
-            "url": { "raw": "{{base_url}}/tickets/call-next" }
+            "url": "{{base_url}}/tickets/call-next"
           }
         },
         {
@@ -578,7 +578,7 @@
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\"code\": \"ILEGAL\", \"name\": \"Layanan Ilegal\"}" },
-            "url": { "raw": "{{base_url}}/services" }
+            "url": "{{base_url}}/services"
           }
         },
         {
@@ -598,7 +598,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/mahasiswa/202401002" }
+            "url": "{{base_url}}/mahasiswa/202401002"
           }
         },
         {
@@ -617,7 +617,7 @@
           "request": {
             "method": "POST",
             "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/auth/logout" }
+            "url": "{{base_url}}/auth/logout"
           }
         }
       ]
