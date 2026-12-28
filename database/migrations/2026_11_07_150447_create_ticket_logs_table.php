@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('ticket_logs', function (Blueprint $table) {
             $table->id();
             $table->foreignId('ticket_id')->constrained('tickets')->cascadeOnDelete();
-            $table->string('officer_name', 100);
+            $table->string('officer_name', 100)->nullable();
             $table->string('action', 50);
             $table->timestamps();
         });

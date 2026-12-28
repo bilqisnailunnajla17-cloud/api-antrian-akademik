@@ -28,7 +28,7 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
-        'slack' => [
+    'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
@@ -36,7 +36,11 @@ return [
     ],
 
     'mahasiswa' => [
-        'url' => env('MAHASISWA_API_URL'),
+        'url' => env('MAHASISWA_API_URL', ''),
+    ],
+
+    'holiday' => [
+        'url' => env('HOLIDAY_API_URL', 'https://date.nager.at/api/v3/publicholidays'),
     ],
 
 ];

@@ -3,68 +3,77 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Service\StoreServiceRequest;
+use App\Http\Requests\Service\UpdateServiceRequest;
 use App\Http\Resources\ServiceResource;
 use App\Models\Service;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 class ServiceController extends Controller
 {
-    // GET /api/v1/services (Lihat semua layanan)
-    public function index()
+    /**
+     * GET /api/v1/services (daftar layanan dengan filter, sort, dan batas per_page maks 50 / OWASP API4)
+     */
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $services = Service::latest()->paginate(10);
+        $perPage = min(max((int) $request->integer('per_page', 10), 1), 50);
+
+        $services = Service::query()
+            ->when($request->has('is_active'), fn ($query) => $query->where('is_active', $request->boolean('is_active')))
+            ->when($request->filled('search'), function ($query) use ($request): void {
+                $term = (string) $request->string('search');
+                $query->where(function ($subQuery) use ($term): void {
+                    $subQuery->where('name', 'like', "%{$term}%")
+                        ->orWhere('code', 'like', "%{$term}%");
+                });
+            })
+            ->latest()
+            ->paginate($perPage);
+
         return ServiceResource::collection($services);
     }
 
-    // POST /api/v1/services (Tambah layanan baru)
-    public function store(Request $request)
+    /**
+     * POST /api/v1/services -> 201 + Location (khusus admin)
+     */
+    public function store(StoreServiceRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'code' => 'required|string|max:10|unique:services,code',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'estimated_duration' => 'nullable|integer|min:1',
-            'is_active' => 'boolean',
-        ]);
-
-        $service = Service::create($validated);
+        $service = Service::query()->create($request->validated());
 
         return (new ServiceResource($service))
             ->response()
             ->setStatusCode(201)
-            ->header('Location', url("/api/v1/services/{$service->id}"));
+            ->header('Location', route('v1.services.show', $service));
     }
 
-    // GET /api/v1/services/{id} (Lihat detail 1 layanan)
-    public function show($id)
+    /**
+     * GET /api/v1/services/{service} -> 200 | 404
+     */
+    public function show(Service $service): ServiceResource
     {
-        $service = Service::findOrFail($id);
         return new ServiceResource($service);
     }
 
-    // PATCH/PUT /api/v1/services/{id} (Ubah data layanan)
-    public function update(Request $request, $id)
+    /**
+     * PATCH/PUT /api/v1/services/{service} -> 200 | 403 | 404 | 422 (khusus admin)
+     */
+    public function update(UpdateServiceRequest $request, Service $service): ServiceResource
     {
-        $service = Service::findOrFail($id);
+        $service->update($request->validated());
 
-        $validated = $request->validate([
-            'code' => 'sometimes|required|string|max:10|unique:services,code,' . $service->id,
-            'name' => 'sometimes|required|string|max:255',
-            'description' => 'nullable|string',
-            'estimated_duration' => 'nullable|integer|min:1',
-            'is_active' => 'boolean',
-        ]);
-
-        $service->update($validated);
         return new ServiceResource($service);
     }
 
-    // DELETE /api/v1/services/{id} (Hapus layanan)
-    public function destroy($id)
+    /**
+     * DELETE /api/v1/services/{service} -> 204 | 403 | 404 (khusus admin)
+     */
+    public function destroy(Service $service): Response
     {
-        $service = Service::findOrFail($id);
         $service->delete();
 
-        return response()->noContent(); // Status 204
+        return response()->noContent();
     }
 }

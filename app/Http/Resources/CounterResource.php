@@ -14,6 +14,11 @@ class CounterResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return parent::toArray($request);
+        return [
+            'id' => $this->id,
+            'counter_number' => $this->counter_number,
+            'name' => $this->name,
+            'status' => $this->status,
+        ];
     }
 }

@@ -1,30 +1,128 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: REST API Sistem Informasi Antrian Pelayanan Akademik
-  description: Dokumentasi resmi API Antrian Layanan Akademik Universitas Harkat Negeri v1.1.0 (UTS Pemrograman Web Service).
-  version: 1.1.0
+  description: >-
+    Dokumentasi kontrak resmi REST API Antrian Layanan Akademik Universitas Harkat Negeri
+    v1.2.0 (Milestone M4 — Secure API: Sanctum Bearer Auth, RBAC Policy/Gate, Rate Limiting,
+    CORS, dan Automated Contract Testing).
+  version: 1.2.0
   contact:
-    name: Bilqis Nailun Najla (API Architect & Master Data)
+    name: Kelompok 1 — Bilqis Nailun Najla
     email: bilqisnailunajla17@gmail.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
 
 servers:
   - url: http://127.0.0.1:8000/api/v1
-    description: Server Lokal Pengembangan (Laragon)
+    description: Server Lokal Pengembangan
+
+tags:
+  - name: Autentikasi
+    description: Login, logout (pencabutan token), dan profil pengguna berbasis Laravel Sanctum
+  - name: Master Data Layanan
+    description: Katalog dan pengelolaan layanan akademik
+  - name: Master Data Loket
+    description: Daftar loket pelayanan aktif
+  - name: Transaksi Antrean
+    description: Monitoring, pengambilan tiket, dan pemanggilan antrean FIFO dengan row locking
+  - name: Verifikasi Mahasiswa
+    description: Integrasi API SIAKAD eksternal dengan timeout, retry, cache, dan fallback database lokal
+
+security:
+  - bearerAuth: []
 
 paths:
+  /auth/login:
+    post:
+      summary: Login dan penerbitan token Bearer Sanctum
+      operationId: login
+      tags:
+        - Autentikasi
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Login berhasil dan token Bearer diterbitkan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/logout:
+    post:
+      summary: Logout dan pencabutan token aktif saat ini
+      operationId: logout
+      tags:
+        - Autentikasi
+      responses:
+        '204':
+          description: Token aktif berhasil dicabut (No Content).
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /me:
+    get:
+      summary: Mengambil profil pengguna yang sedang terautentikasi
+      operationId: getProfile
+      tags:
+        - Autentikasi
+      responses:
+        '200':
+          description: Profil pengguna berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
   /services:
     get:
-      summary: Mendapatkan daftar seluruh layanan akademik
+      summary: Mendapatkan daftar seluruh layanan akademik (paginasi)
       operationId: getServices
       tags:
         - Master Data Layanan
+      security: []
       parameters:
         - name: page
           in: query
           required: false
+          description: Nomor halaman paginasi
           schema:
             type: integer
+            minimum: 1
             default: 1
+        - name: per_page
+          in: query
+          required: false
+          description: Jumlah item per halaman (maksimal 50)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+        - name: is_active
+          in: query
+          required: false
+          description: Filter berdasarkan status aktif layanan
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          required: false
+          description: Kata kunci pencarian nama atau kode layanan
+          schema:
+            type: string
       responses:
         '200':
           description: Berhasil mengambil daftar layanan dengan pagination envelope.
@@ -32,9 +130,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedServiceResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
     post:
-      summary: Menambahkan data layanan akademik baru
+      summary: Menambahkan data layanan akademik baru (khusus Admin)
       operationId: storeService
       tags:
         - Master Data Layanan
@@ -49,13 +149,18 @@ paths:
           description: Layanan baru berhasil ditambahkan.
           headers:
             Location:
+              description: URI detail layanan yang baru dibuat.
               schema:
                 type: string
-              description: URI detail resource baru.
+                format: uri
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServiceSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -64,13 +169,16 @@ paths:
       - name: id
         in: path
         required: true
+        description: ID layanan akademik
         schema:
           type: integer
+          minimum: 1
     get:
       summary: Mendapatkan detail satu layanan akademik
       operationId: getServiceById
       tags:
         - Master Data Layanan
+      security: []
       responses:
         '200':
           description: Detail layanan ditemukan.
@@ -82,7 +190,7 @@ paths:
           $ref: '#/components/responses/NotFoundError'
 
     patch:
-      summary: Memperbarui data layanan akademik
+      summary: Memperbarui data layanan akademik (khusus Admin)
       operationId: updateService
       tags:
         - Master Data Layanan
@@ -91,7 +199,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ServiceInput'
+              $ref: '#/components/schemas/ServiceUpdateInput'
       responses:
         '200':
           description: Data layanan berhasil diperbarui.
@@ -99,26 +207,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServiceSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
         '422':
           $ref: '#/components/responses/ValidationError'
 
     delete:
-      summary: Menghapus data layanan akademik
+      summary: Menghapus data layanan akademik (khusus Admin)
       operationId: deleteService
       tags:
         - Master Data Layanan
       responses:
         '204':
           description: Layanan berhasil dihapus (No Content).
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFoundError'
 
   /counters:
     get:
-      summary: Mendapatkan daftar loket pelayanan dan statusnya
+      summary: Mendapatkan daftar loket pelayanan aktif
       operationId: getCounters
       tags:
         - Master Data Loket
+      security: []
       responses:
         '200':
           description: Daftar loket berhasil dimuat.
@@ -126,15 +245,41 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
+                required:
+                  - data
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/Counter'
 
+  /display/tickets:
+    get:
+      summary: Monitoring layar TV antrean publik hari ini (tanpa NIM mahasiswa)
+      operationId: getDisplayTickets
+      tags:
+        - Transaksi Antrean
+      security: []
+      responses:
+        '200':
+          description: Daftar antrean publik berhasil dimuat.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DisplayTicket'
+
   /tickets:
     get:
-      summary: Monitoring antrean aktif hari ini
+      summary: Monitoring antrean aktif hari ini (mahasiswa: miliknya; petugas/admin: semua)
       operationId: getActiveTickets
       tags:
         - Transaksi Antrean
@@ -145,14 +290,21 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
+                required:
+                  - data
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
     post:
-      summary: Pengambilan nomor tiket antrean baru oleh mahasiswa
+      summary: Pengambilan nomor tiket antrean baru (identitas diambil dari token)
       operationId: takeTicket
       tags:
         - Transaksi Antrean
@@ -161,40 +313,60 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - service_id
-                - student_nim
-              properties:
-                service_id:
-                  type: integer
-                  example: 1
-                student_nim:
-                  type: string
-                  example: "2023010045"
+              $ref: '#/components/schemas/TakeTicketInput'
       responses:
         '201':
           description: Tiket antrean berhasil dicetak.
+          headers:
+            Location:
+              description: URI detail tiket baru.
+              schema:
+                type: string
+                format: uri
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TicketSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
-          description: Gagal karena validasi atau layanan tutup saat hari libur nasional (Nager.Date API).
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /tickets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID tiket antrean
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      summary: Melihat detail satu tiket antrean (mahasiswa hanya milik sendiri; lainnya 404)
+      operationId: getTicketById
+      tags:
+        - Transaksi Antrean
+      responses:
+        '200':
+          description: Detail tiket ditemukan.
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Layanan tutup pada hari libur nasional (Tahun Baru Imlek)."
-                  errors:
-                    type: object
+                $ref: '#/components/schemas/TicketSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
 
   /tickets/call-next:
     post:
-      summary: Pemanggilan nomor antrean berikutnya oleh petugas loket
+      summary: Pemanggilan nomor antrean berikutnya secara FIFO + row lock (Petugas/Admin)
       operationId: callNextTicket
       tags:
         - Transaksi Antrean
@@ -203,121 +375,434 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - counter_id
-                - officer_name
-              properties:
-                counter_id:
-                  type: integer
-                  example: 1
-                officer_name:
-                  type: string
-                  example: "Budi Santoso"
+              $ref: '#/components/schemas/CallNextTicketInput'
       responses:
         '200':
-          description: Antrean berhasil dipanggil menuju loket.
+          description: Antrean berikutnya berhasil dipanggil menuju loket.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TicketSingleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
-          description: Tidak ada nomor antrean yang menunggu (Antrean Kosong).
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /mahasiswa/{nim}:
+    parameters:
+      - name: nim
+        in: path
+        required: true
+        description: NIM mahasiswa yang diverifikasi
+        schema:
+          type: string
+          example: '202401001'
+    get:
+      summary: Verifikasi profil mahasiswa dari API eksternal atau fallback database lokal
+      operationId: getMahasiswaByNim
+      tags:
+        - Verifikasi Mahasiswa
+      responses:
+        '200':
+          description: Data mahasiswa ditemukan.
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Tidak ada antrean yang menunggu."
-                  code:
-                    type: string
-                    example: "QUEUE_EMPTY"
+                $ref: '#/components/schemas/MahasiswaResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token Personal Access Laravel Sanctum dari endpoint POST /auth/login.
+
   schemas:
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+        - device_name
+      properties:
+        email:
+          type: string
+          format: email
+          example: 202401001@student.harkatnegeri.ac.id
+        password:
+          type: string
+          example: password
+        device_name:
+          type: string
+          maxLength: 100
+          example: postman
+
+    User:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - email
+        - role
+        - nim
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Budi Santoso
+        email:
+          type: string
+          format: email
+          example: 202401001@student.harkatnegeri.ac.id
+        role:
+          type: string
+          enum:
+            - mahasiswa
+            - petugas
+            - admin
+          example: mahasiswa
+        nim:
+          type:
+            - string
+            - 'null'
+          example: '202401001'
+
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - token_type
+        - access_token
+        - expires_at
+        - user
+      properties:
+        token_type:
+          type: string
+          enum:
+            - Bearer
+        access_token:
+          type: string
+          example: 1|aBcDeFgHiJkLmNoPqRsTuVwXyZ
+        expires_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+
+    UserSingleResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+
     Service:
       type: object
+      additionalProperties: false
+      required:
+        - id
+        - code
+        - name
+        - description
+        - estimated_duration
+        - is_active
+        - created_at
       properties:
         id:
           type: integer
           example: 1
         code:
           type: string
-          example: "SRV-01"
+          example: KRS
         name:
           type: string
-          example: "Legalisir Ijazah & Transkrip"
+          example: Konsultasi KRS & Akademik
+        description:
+          type:
+            - string
+            - 'null'
+          example: Konsultasi kartu rencana studi dan persetujuan dosen wali
         estimated_duration:
-          type: integer
+          type:
+            - integer
+            - 'null'
           example: 15
         is_active:
           type: boolean
           example: true
+        created_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
 
     ServiceInput:
       type: object
+      additionalProperties: false
       required:
         - code
         - name
-        - estimated_duration
       properties:
         code:
           type: string
-          example: "SRV-01"
+          maxLength: 10
+          example: BEAS
         name:
           type: string
-          example: "Legalisir Ijazah & Transkrip"
+          maxLength: 255
+          example: Pendaftaran Beasiswa
+        description:
+          type:
+            - string
+            - 'null'
+          example: Verifikasi berkas beasiswa akademik
         estimated_duration:
-          type: integer
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 240
           example: 15
         is_active:
           type: boolean
           default: true
 
+    ServiceUpdateInput:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          maxLength: 10
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type:
+            - string
+            - 'null'
+        estimated_duration:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 240
+        is_active:
+          type: boolean
+
     Counter:
       type: object
+      additionalProperties: false
+      required:
+        - id
+        - counter_number
+        - name
+        - status
       properties:
         id:
           type: integer
           example: 1
         counter_number:
           type: string
-          example: "L-01"
+          example: '1'
         name:
           type: string
-          example: "Loket Pelayanan Akademik 1"
+          example: Loket 1 - Pelayanan Akademik
         status:
           type: string
-          example: "active"
+          example: open
 
     Ticket:
       type: object
+      additionalProperties: false
+      required:
+        - id
+        - ticket_number
+        - student_nim
+        - status
+        - service_id
+        - counter_id
+        - service
+        - counter
+        - created_at
       properties:
         id:
           type: integer
-          example: 101
+          example: 1
         ticket_number:
           type: string
-          example: "SRV01-001"
+          example: KRS-001
         student_nim:
           type: string
-          example: "2023010045"
+          example: '202401001'
+        status:
+          type: string
+          enum:
+            - waiting
+            - called
+            - completed
+            - cancelled
+          example: waiting
+        service_id:
+          type: integer
+          example: 1
+        counter_id:
+          type:
+            - integer
+            - 'null'
+          example: null
         service:
           $ref: '#/components/schemas/Service'
         counter:
-          $ref: '#/components/schemas/Counter'
+          oneOf:
+            - $ref: '#/components/schemas/Counter'
+            - type: 'null'
+        created_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+
+    DisplayTicket:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - ticket_number
+        - status
+        - service
+        - counter
+        - created_at
+      properties:
+        id:
+          type: integer
+        ticket_number:
+          type: string
         status:
           type: string
-          enum: [waiting, called, completed, cancelled]
-          example: "waiting"
+          enum:
+            - waiting
+            - called
+        service:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - code
+            - name
+          properties:
+            id:
+              type: integer
+            code:
+              type: string
+            name:
+              type: string
+        counter:
+          oneOf:
+            - $ref: '#/components/schemas/Counter'
+            - type: 'null'
         created_at:
-          type: string
+          type:
+            - string
+            - 'null'
           format: date-time
+
+    TakeTicketInput:
+      type: object
+      additionalProperties: false
+      required:
+        - service_id
+      properties:
+        service_id:
+          type: integer
+          minimum: 1
+          example: 1
+        student_nim:
+          type:
+            - string
+            - 'null'
+          maxLength: 30
+          description: Opsional untuk mahasiswa (otomatis diambil dari token); wajib jika petugas/admin membuat tiket.
+          example: '202401001'
+
+    CallNextTicketInput:
+      type: object
+      additionalProperties: false
+      required:
+        - counter_id
+      properties:
+        counter_id:
+          type: integer
+          minimum: 1
+          example: 1
+
+    Student:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nim
+        - nama
+        - prodi
+        - status
+      properties:
+        id:
+          type: integer
+        nim:
+          type: string
+        nama:
+          type: string
+        prodi:
+          type: string
+        status:
+          type: string
+
+    MahasiswaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - source
+        - data
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        source:
+          type: string
+          enum:
+            - api
+            - cache
+            - database
+        data:
+          $ref: '#/components/schemas/Student'
 
     PaginatedServiceResponse:
       type: object
+      required:
+        - data
+        - links
+        - meta
       properties:
         data:
           type: array
@@ -330,36 +815,108 @@ components:
 
     ServiceSingleResponse:
       type: object
+      additionalProperties: false
+      required:
+        - data
       properties:
         data:
           $ref: '#/components/schemas/Service'
 
     TicketSingleResponse:
       type: object
+      additionalProperties: false
+      required:
+        - data
       properties:
         data:
           $ref: '#/components/schemas/Ticket'
 
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - code
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+
+    ValidationErrorResponse:
+      type: object
+      required:
+        - message
+        - errors
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
   responses:
-    NotFoundError:
-      description: Resource yang dicari tidak ditemukan.
+    Unauthenticated:
+      description: Token tidak dikirim, tidak valid, atau sudah kedaluwarsa.
       content:
         application/json:
           schema:
-            type: object
-            properties:
-              message:
-                type: string
-                example: "Data tidak ditemukan."
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Silakan login terlebih dahulu.
+            code: UNAUTHENTICATED
+
+    Forbidden:
+      description: Peran pengguna atau ability token tidak diizinkan melakukan aksi ini.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Anda tidak memiliki akses ke aksi ini.
+            code: FORBIDDEN
+
+    NotFoundError:
+      description: Resource tidak ditemukan atau bukan milik pengguna.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Resource tidak ditemukan.
+            code: NOT_FOUND
+
+    ConflictError:
+      description: Pelanggaran aturan bisnis atau antrean kosong.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Tidak ada antrean yang menunggu.
+            code: QUEUE_EMPTY
+
     ValidationError:
       description: Validasi input gagal.
       content:
         application/json:
           schema:
-            type: object
-            properties:
-              message:
-                type: string
-                example: "The code field is required."
-              errors:
-                type: object
+            $ref: '#/components/schemas/ValidationErrorResponse'
+
+    TooManyRequests:
+      description: Melebihi batas rate limiting.
+      headers:
+        Retry-After:
+          description: Jumlah detik sebelum klien boleh mencoba kembali.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Terlalu banyak permintaan. Coba lagi nanti.
+            code: TOO_MANY_REQUESTS
