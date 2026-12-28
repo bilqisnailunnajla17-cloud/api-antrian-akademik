@@ -1,0 +1,6 @@
+[
+  { "case": "service_id kosong", "field": "service_id", "expected": 422 },
+  { "case": "service_id bukan integer", "field": "service_id", "expected": 422 },
+  { "case": "service_id tidak ditemukan", "field": "service_id", "expected": 422 },
+  { "case": "student_nim melebihi 30 karakter", "field": "student_nim", "expected": 422 }
+]
