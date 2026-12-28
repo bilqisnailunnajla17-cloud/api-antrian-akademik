@@ -1,0 +1,626 @@
+{
+  "info": {
+    "name": "Academic Queue API v1.2.0 - Automated Suite",
+    "description": "Postman Collection v2.1 untuk pengujian otomatis via Newman dan validasi kontrak Stoplight Prism (Milestone M4).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const path = pm.request.url.getPath();",
+          "const isLogin = path.endsWith('/auth/login');",
+          "const isNoAuth = pm.request.auth && pm.request.auth.type === 'noauth';",
+          "const exp = pm.environment.get('token_expires_at');",
+          "const fresh = pm.environment.get('token') && exp && Date.parse(exp) > Date.now() + 60 * 1000;",
+          "if (!isLogin && !isNoAuth && !fresh) {",
+          "  pm.sendRequest({",
+          "    url: pm.environment.get('base_url') + '/auth/login',",
+          "    method: 'POST',",
+          "    header: { 'Content-Type': 'application/json', 'Accept': 'application/json' },",
+          "    body: { mode: 'raw', raw: JSON.stringify({",
+          "      email: pm.environment.get('email'),",
+          "      password: pm.environment.get('password'),",
+          "      device_name: 'newman-auto'",
+          "    }) }",
+          "  }, (err, res) => {",
+          "    if (err || res.code !== 200) return console.error('Auto-login gagal', err || res.code);",
+          "    const json = res.json();",
+          "    pm.environment.set('token', json.access_token);",
+          "    pm.environment.set('token_expires_at', json.expires_at);",
+          "  });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Waktu respons < 1000 ms', () => {",
+          "  pm.expect(pm.response.responseTime).to.be.below(1000);",
+          "});",
+          "if (pm.response.code !== 204) {",
+          "  pm.test('Content-Type JSON', () => {",
+          "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Auth",
+      "item": [
+        {
+          "name": "Login Mahasiswa Berhasil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Token Bearer terbit tanpa password', () => {",
+                  "  pm.expect(json.token_type).to.eql('Bearer');",
+                  "  pm.expect(json.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.user).to.not.have.property('password');",
+                  "});",
+                  "pm.environment.set('token', json.access_token);",
+                  "pm.environment.set('token_expires_at', json.expires_at);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"device_name\": \"newman-suite\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Password Salah",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 Validation Error', () => pm.response.to.have.status(422));",
+                  "pm.test('Pesan error seragam di errors.email', () => {",
+                  "  pm.expect(pm.response.json().errors).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"salah-sekali\",\n  \"device_name\": \"newman-suite\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Profil Pengguna (GET /me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Profil sesuai peran mahasiswa tanpa password', () => {",
+                  "  pm.expect(json.data.role).to.eql('mahasiswa');",
+                  "  pm.expect(json.data).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/me"
+          }
+        },
+        {
+          "name": "Daftar Layanan Publik",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Envelope pagination lengkap', () => {",
+                  "  pm.expect(json).to.have.all.keys('data', 'links', 'meta');",
+                  "  pm.expect(json.data).to.be.an('array').and.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('service_id', json.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/services?page=1&per_page=10"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Alur Antrean",
+      "item": [
+        {
+          "name": "Daftar Loket Aktif",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Minimal satu loket aktif tersedia', () => {",
+                  "  pm.expect(json.data).to.be.an('array').and.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('counter_id', json.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/counters"
+          }
+        },
+        {
+          "name": "Verifikasi Profil Mahasiswa Sendiri",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Data NIM cocok', () => {",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.nim).to.eql(pm.environment.get('student_nim'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/mahasiswa/{{student_nim}}"
+          }
+        },
+        {
+          "name": "Ambil Tiket Antrean (JSON Schema + Chaining)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Header Location tersedia', () => pm.response.to.have.header('Location'));",
+                  "const schema = {",
+                  "  type: 'object',",
+                  "  required: ['data'],",
+                  "  additionalProperties: false,",
+                  "  properties: {",
+                  "    data: {",
+                  "      type: 'object',",
+                  "      additionalProperties: false,",
+                  "      required: ['id', 'ticket_number', 'student_nim', 'status', 'service_id', 'counter_id', 'service', 'counter', 'created_at'],",
+                  "      properties: {",
+                  "        id: { type: 'integer' },",
+                  "        ticket_number: { type: 'string' },",
+                  "        student_nim: { type: 'string' },",
+                  "        status: { enum: ['waiting', 'called', 'completed', 'cancelled'] },",
+                  "        service_id: { type: 'integer' },",
+                  "        counter_id: { type: ['integer', 'null'] },",
+                  "        service: { type: 'object', required: ['id', 'code', 'name'] },",
+                  "        counter: { type: ['object', 'null'] },",
+                  "        created_at: { type: 'string' }",
+                  "      }",
+                  "    }",
+                  "  }",
+                  "};",
+                  "pm.test('Respons sesuai JSON Schema Ticket', () => pm.response.to.have.jsonSchema(schema));",
+                  "pm.collectionVariables.set('ticket_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": {{service_id}}\n}"
+            },
+            "url": "{{base_url}}/tickets"
+          }
+        },
+        {
+          "name": "Detail Tiket Sendiri (Chaining ID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('ID tiket sesuai chaining', () => {",
+                  "  pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get('ticket_id')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/tickets/{{ticket_id}}"
+          }
+        },
+        {
+          "name": "Layar Monitor Publik (Tanpa NIM)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().data;",
+                  "pm.test('Data publik tidak membocorkan student_nim', () => {",
+                  "  pm.expect(items).to.be.an('array').and.not.empty;",
+                  "  pm.expect(items[0]).to.not.have.property('student_nim');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/display/tickets"
+          }
+        },
+        {
+          "name": "Login Petugas Loket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Peran petugas terverifikasi', () => pm.expect(json.user.role).to.eql('petugas'));",
+                  "pm.environment.set('officer_token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{officer_email}}\",\n  \"password\": \"{{password}}\",\n  \"device_name\": \"newman-officer\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Panggil Antrean Berikutnya (Petugas)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Status tiket berubah menjadi called', () => {",
+                  "  pm.expect(pm.response.json().data.status).to.eql('called');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{officer_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"counter_id\": {{counter_id}}\n}"
+            },
+            "url": "{{base_url}}/tickets/call-next"
+          }
+        },
+        {
+          "name": "Panggil Saat Antrean Kosong (409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Kode error QUEUE_EMPTY', () => {",
+                  "  pm.expect(pm.response.json().code).to.eql('QUEUE_EMPTY');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{officer_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"counter_id\": {{counter_id}}\n}"
+            },
+            "url": "{{base_url}}/tickets/call-next"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Validasi (data-driven)",
+      "item": [
+        {
+          "name": "Validasi Pengambilan Tiket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const p = { service_id: Number(pm.environment.get('service_id')), student_nim: pm.environment.get('student_nim') };",
+                  "switch (pm.iterationData.get('case')) {",
+                  "  case 'service_id kosong': delete p.service_id; break;",
+                  "  case 'service_id bukan integer': p.service_id = 'abc'; break;",
+                  "  case 'service_id tidak ditemukan': p.service_id = 99999; break;",
+                  "  case 'student_nim melebihi 30 karakter': p.student_nim = '1'.repeat(35); break;",
+                  "}",
+                  "pm.variables.set('payload', JSON.stringify(p));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const kasus = pm.iterationData.get('case');",
+                  "const field = pm.iterationData.get('field');",
+                  "const expected = pm.iterationData.get('expected');",
+                  "pm.test(`[${kasus}] status ${expected}`, () => pm.response.to.have.status(expected));",
+                  "pm.test(`[${kasus}] errors.${field} terisi`, () => {",
+                  "  pm.expect(pm.response.json().errors).to.have.property(field);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{payload}}"
+            },
+            "url": "{{base_url}}/tickets"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Keamanan (langsung ke server)",
+      "item": [
+        {
+          "name": "Profil Tanpa Token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Kode error UNAUTHENTICATED', () => pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/me"
+          }
+        },
+        {
+          "name": "Ambil Tiket Token Palsu (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Kode error UNAUTHENTICATED', () => pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "token-palsu-tidak-valid", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"service_id\": 1}" },
+            "url": "{{base_url}}/tickets"
+          }
+        },
+        {
+          "name": "Mahasiswa Panggil Antrean (BFLA 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"counter_id\": 1}" },
+            "url": "{{base_url}}/tickets/call-next"
+          }
+        },
+        {
+          "name": "Mahasiswa Tambah Layanan (BFLA 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"code\": \"ILEGAL\", \"name\": \"Layanan Ilegal\"}" },
+            "url": "{{base_url}}/services"
+          }
+        },
+        {
+          "name": "Mahasiswa Lihat Profil NIM Lain (BOLA 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found (cegah BOLA)', () => pm.response.to.have.status(404));",
+                  "pm.test('Kode error NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/mahasiswa/202401002"
+          }
+        },
+        {
+          "name": "Logout Cabut Token (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/auth/logout"
+          }
+        }
+      ]
+    }
+  ]
+}
