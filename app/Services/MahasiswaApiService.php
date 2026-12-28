@@ -3,40 +3,42 @@
 namespace App\Services;
 
 use App\Models\Student;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 
 class MahasiswaApiService
 {
+    /**
+     * Cari data mahasiswa dari API SIAKAD eksternal dengan timeout, retry, cache,
+     * dan fallback ke database lokal bila layanan eksternal gagal.
+     *
+     * @return array{status: string, source: string, data: ?Student}
+     */
     public function cariMahasiswa(string $nim): array
     {
-        $baseUrl = rtrim(
-            (string) config('services.mahasiswa.url'),
-            '/'
-        );
+        $baseUrl = rtrim((string) config('services.mahasiswa.url', ''), '/');
+        $cacheKey = "mahasiswa_profile_{$nim}";
 
-        $url = $baseUrl . '/api/mahasiswa/' . rawurlencode($nim);
+        $cached = Cache::get($cacheKey);
+        if ($cached instanceof Student) {
+            return [
+                'status' => 'found',
+                'source' => 'cache',
+                'data' => $cached,
+            ];
+        }
 
-        try {
-            $response = Http::acceptJson()
-                ->timeout(5)
-                ->get($url);
+        if ($baseUrl !== '') {
+            $url = $baseUrl.'/api/mahasiswa/'.rawurlencode($nim);
 
-            // Jika API menyatakan NIM tidak ditemukan.
-            if ($response->status() === 404) {
-                return [
-                    'status' => 'not_found',
-                    'source' => 'api',
-                    'data' => null,
-                ];
-            }
+            try {
+                $response = Http::acceptJson()
+                    ->timeout(5)
+                    ->retry(2, 200, throw: false)
+                    ->get($url);
 
-            // Jika API berhasil memberikan data.
-            if ($response->successful()) {
-                $payload = $response->json();
-                $data = $payload['data'] ?? null;
-
-                if (($payload['success'] ?? false) === false) {
+                if ($response->status() === 404) {
                     return [
                         'status' => 'not_found',
                         'source' => 'api',
@@ -44,33 +46,49 @@ class MahasiswaApiService
                     ];
                 }
 
-                if (
-                    ($payload['success'] ?? false) === true &&
-                    is_array($data) &&
-                    ($data['nim'] ?? null) === $nim &&
-                    !empty($data['nama']) &&
-                    !empty($data['prodi']) &&
-                    !empty($data['status'])
-                ) {
-                    $student = Student::updateOrCreate(
-                        ['nim' => $nim],
-                        [
-                            'nama' => $data['nama'],
-                            'prodi' => $data['prodi'],
-                            'status' => $data['status'],
-                        ]
-                    );
+                if ($response->successful()) {
+                    $payload = $response->json();
+                    $data = is_array($payload) ? ($payload['data'] ?? null) : null;
 
-                    return [
-                        'status' => 'found',
-                        'source' => 'api',
-                        'data' => $student,
-                    ];
+                    if (($payload['success'] ?? false) === false) {
+                        return [
+                            'status' => 'not_found',
+                            'source' => 'api',
+                            'data' => null,
+                        ];
+                    }
+
+                    if (
+                        ($payload['success'] ?? false) === true &&
+                        is_array($data) &&
+                        ($data['nim'] ?? null) === $nim &&
+                        ! empty($data['nama']) &&
+                        ! empty($data['prodi']) &&
+                        ! empty($data['status'])
+                    ) {
+                        $student = Student::updateOrCreate(
+                            ['nim' => $nim],
+                            [
+                                'nama' => $data['nama'],
+                                'prodi' => $data['prodi'],
+                                'status' => $data['status'],
+                            ]
+                        );
+
+                        Cache::put($cacheKey, $student, 300);
+
+                        return [
+                            'status' => 'found',
+                            'source' => 'api',
+                            'data' => $student,
+                        ];
+                    }
+                } else {
+                    Log::warning("API SIAKAD mengembalikan status {$response->status()} untuk NIM {$nim}");
                 }
+            } catch (\Throwable $e) {
+                Log::warning("Gagal menghubungi API SIAKAD untuk NIM {$nim}: ".$e->getMessage());
             }
-        } catch (ConnectionException $e) {
-            // API tidak dapat dihubungi.
-            // Proses dilanjutkan ke database lokal.
         }
 
         // Fallback: cari data mahasiswa di database lokal.

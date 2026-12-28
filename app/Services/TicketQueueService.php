@@ -6,39 +6,44 @@ use App\Models\Counter;
 use App\Models\Service;
 use App\Models\Ticket;
 use App\Models\TicketLog;
+use App\Services\External\HolidayClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class TicketQueueService
 {
+    public function __construct(private HolidayClient $holidayClient) {}
+
     /**
-     * Issue a globally increasing ticket number for each service.
-     * All writers MUST lock the corresponding services row first.
-     * The sequence intentionally does not reset daily to avoid collisions
-     * if ticket_number is unique without a date component.
+     * Menerbitkan nomor tiket antrean secara atomik dengan pessimistic row lock.
+     * Menolak pembuatan tiket pada hari libur nasional (dengan fallback fail-open bila API eksternal down).
      */
     public function take(int $serviceId, string $studentNim): Ticket
     {
+        $holiday = $this->holidayClient->isPublicHoliday();
+        if ($holiday['is_holiday']) {
+            throw ValidationException::withMessages([
+                'service_id' => ["Layanan tutup pada hari libur nasional ({$holiday['name']})."],
+            ]);
+        }
+
         return DB::transaction(function () use ($serviceId, $studentNim): Ticket {
             $service = Service::query()->whereKey($serviceId)->lockForUpdate()->first();
 
-            if (!$service || !$service->is_active) {
+            if (! $service || ! $service->is_active) {
                 throw ValidationException::withMessages([
                     'service_id' => ['Layanan tidak ditemukan atau sedang tidak aktif.'],
                 ]);
             }
 
             $prefix = preg_replace('/[^A-Za-z0-9]/', '', strtoupper($service->code));
-            if ($prefix === '') {
+            if ($prefix === '' || $prefix === null) {
                 throw ValidationException::withMessages([
                     'service_id' => ['Kode layanan tidak valid.'],
                 ]);
             }
 
-            // This read happens AFTER we lock the service row. Never use
-            // MAX(id) alone: we need to derive the sequence from the last
-            // ticket number, not from the table's primary key.
             $latestNumber = Ticket::query()
                 ->where('service_id', $service->id)
                 ->orderByDesc('id')
@@ -46,9 +51,9 @@ class TicketQueueService
 
             $next = 1;
             if ($latestNumber !== null) {
-                $matched = preg_match('/^' . preg_quote($prefix, '/') . '-(\d+)$/', $latestNumber, $m);
-                if (!$matched) {
-                    throw new \RuntimeException('Format nomor tiket terakhir tidak sesuai: ' . $latestNumber);
+                $matched = preg_match('/^'.preg_quote($prefix, '/').'-(\d+)$/', $latestNumber, $m);
+                if (! $matched) {
+                    throw new \RuntimeException('Format nomor tiket terakhir tidak sesuai: '.$latestNumber);
                 }
                 $next = (int) $m[1] + 1;
             }
@@ -57,7 +62,7 @@ class TicketQueueService
                 'service_id' => $service->id,
                 'counter_id' => null,
                 'student_nim' => $studentNim,
-                'ticket_number' => $prefix . '-' . str_pad((string) $next, 3, '0', STR_PAD_LEFT),
+                'ticket_number' => $prefix.'-'.str_pad((string) $next, 3, '0', STR_PAD_LEFT),
                 'status' => 'waiting',
             ]);
 
@@ -72,15 +77,14 @@ class TicketQueueService
     }
 
     /**
-     * Lock the selected counter, then atomically claim one waiting ticket.
-     * Row-level ticket lock prevents two counters from calling the same ticket.
+     * Mengunci loket dan mengklaim satu tiket menunggu berikutnya secara FIFO + pessimistic lock.
      */
     public function callNext(int $counterId, string $officerName): Ticket
     {
         return DB::transaction(function () use ($counterId, $officerName): Ticket {
             $counter = Counter::query()->whereKey($counterId)->lockForUpdate()->first();
 
-            if (!$counter || $counter->status !== 'active') {
+            if (! $counter || ! in_array($counter->status, ['active', 'open'], true)) {
                 throw ValidationException::withMessages([
                     'counter_id' => ['Loket tidak ditemukan atau sedang tidak aktif.'],
                 ]);
@@ -94,7 +98,7 @@ class TicketQueueService
                 ->lockForUpdate()
                 ->first();
 
-            if (!$ticket) {
+            if (! $ticket) {
                 throw new ConflictHttpException('Tidak ada antrean yang menunggu.');
             }
 
