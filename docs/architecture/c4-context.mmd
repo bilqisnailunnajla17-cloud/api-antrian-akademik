@@ -1,0 +1,25 @@
+%% C4 Level 1 — System Context Diagram
+%% Sistem Informasi Antrian Pelayanan Akademik — Universitas Harkat Negeri (2026-12-28)
+flowchart TB
+    MHS["Mahasiswa<br/>[Person]<br/>Mengambil nomor antrean & memantau status tiket"]
+    PTG["Petugas Loket<br/>[Person]<br/>Memanggil antrean FIFO & melayani mahasiswa"]
+    ADM["Admin Akademik<br/>[Person]<br/>Mengelola katalog layanan akademik"]
+    TV["Pengunjung Ruang Tunggu<br/>[Person]<br/>Melihat papan monitor antrean publik"]
+
+    SYS["Sistem Antrian Pelayanan Akademik<br/>[Software System: Laravel 13 + REST API v1.2.0]<br/>Mengelola layanan, antrean atomik, autentikasi Sanctum & RBAC"]
+
+    SIAKAD["API SIAKAD Mahasiswa<br/>[External System: REST/JSON]<br/>Sumber verifikasi NIM & profil mahasiswa"]
+    HOLIDAY["Nager.Date Public Holiday API<br/>[External System: HTTPS/JSON]<br/>Referensi hari libur nasional Indonesia"]
+
+    MHS -- "HTTPS/JSON (Bearer Token) & Web Portal" --> SYS
+    PTG -- "HTTPS/JSON (Bearer Token) & Panel Petugas" --> SYS
+    ADM -- "HTTPS/JSON (Bearer Token) & Dashboard Admin" --> SYS
+    TV -- "HTTPS (Publik tanpa NIM)" --> SYS
+
+    SYS -- "HTTPS GET /api/mahasiswa/{nim}<br/>(timeout, retry, cache, fallback DB)" --> SIAKAD
+    SYS -- "HTTPS GET /publicholidays/{year}/ID<br/>(timeout, retry, cache 24j, fail-open)" --> HOLIDAY
+
+    subgraph LEGEND["Legenda"]
+        L1["Kotak solid = Pengguna / Sistem Inti / Eksternal"]
+        L2["Panah berlabel = Protokol & tujuan integrasi"]
+    end
